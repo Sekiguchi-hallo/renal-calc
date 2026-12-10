@@ -763,3 +763,33 @@ figure.faces svg {
   /* 広い画面で棒グラフ・折れ線が大きくなりすぎないようにする */
   figure.chart:not(.gauge):not(.faces) svg { max-width: 560px; }
 }
+
+/* ---- 一括リセット ---- */
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title-row h1 { margin: 0; }
+
+button.reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--card);
+  border: 1.5px solid var(--ink-line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+button.reset .icon { width: 18px; height: 18px; margin: 0; }
+button.reset:active { transform: scale(0.97); }

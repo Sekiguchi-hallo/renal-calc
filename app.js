@@ -501,8 +501,31 @@ function initSlope() {
     }
   }
 
-  for (let i = 0; i < SLOPE_ROWS_INITIAL; i++) addRow();
+  function resetRows() {
+    box.replaceChildren();
+    for (let i = 0; i < SLOPE_ROWS_INITIAL; i++) addRow();
+  }
+
+  resetRows();
+  document.addEventListener('app-reset', () => { resetRows(); update(); });
   addBtn.addEventListener('click', () => { addRow(); box.lastElementChild.querySelector('input').focus(); });
+}
+
+// ---- 一括リセット：入力をすべて空にし、各カードを計算し直す（値はどこにも保存していない） ----
+function initReset() {
+  document.getElementById('reset-all').addEventListener('click', () => {
+    document.dispatchEvent(new Event('app-reset'));
+    document.querySelectorAll('main input').forEach((e) => {
+      if (e.type === 'radio' || e.type === 'checkbox') e.checked = false;
+      else e.value = '';
+    });
+    document.querySelectorAll('main input').forEach((e) => {
+      e.dispatchEvent(new Event('input', { bubbles: true }));
+      e.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    document.querySelectorAll('main details[open]').forEach((d) => { d.open = false; });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
 }
 
 // ---- 日数計算 ----
@@ -536,6 +559,7 @@ if (typeof document !== 'undefined') {
   initPatient();
   initSlope();
   initDays();
+  initReset();
 }
 
 if ('serviceWorker' in navigator) {
