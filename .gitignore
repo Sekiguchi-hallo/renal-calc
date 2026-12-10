@@ -1,0 +1,5 @@
+# 公開しないもの
+資料/
+.claude/
+.DS_Store
+2027-12-09-Project.md

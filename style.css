@@ -1,0 +1,765 @@
+:root {
+  --bg: #f4f6f6;
+  --card: #ffffff;
+  --text: #1c2526;
+  --muted: #5a6668;
+  --accent: #1f5f5b;
+  --line: #d5dcdc;
+  --warn-bg: #fff8ee;
+  --warn-edge: #f3d9b1;
+  --warn-text: #7a3d00;
+  --warn-line: #e08a1e;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121718;
+    --card: #1c2324;
+    --text: #e6eced;
+    --muted: #9fabad;
+    --accent: #7cc4bd;
+    --line: #34403f;
+    --warn-bg: #2a2418;
+    --warn-edge: #4a3b22;
+    --warn-text: #ffd59a;
+    --warn-line: #e08a1e;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+header, main {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+h1 {
+  font-size: 1.25rem;
+  margin: 0 0 4px;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 0 0 12px;
+  color: var(--accent);
+}
+
+.note {
+  margin: 0 0 16px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 16px; /* iOSで入力時に拡大されないよう16px以上 */
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.result {
+  display: block;
+  margin-top: 16px;
+  min-height: 2.5rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.result.small {
+  font-size: 1.15rem;
+}
+
+.result:empty::before {
+  content: "—";
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.values {
+  margin: 0;
+}
+
+.values > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.values > div[hidden] { display: none; }
+
+.values dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.values dd {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.values dd:empty::before {
+  content: "—";
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.warning {
+  margin-bottom: 8px;
+}
+
+.warning[hidden] { display: none; }
+
+/* 注意の表示：控えめな面＋丸いアイコン。文字は本文と同じ太さで読みやすく */
+.result.warning,
+.warning {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  column-gap: 10px;
+  align-items: start;
+  padding: 12px 14px;
+  font-size: 0.9rem;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--text);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-edge);
+  border-left: 1px solid var(--warn-edge);
+  border-radius: 14px;
+}
+
+.result.warning::before,
+.warning::before {
+  content: "!" / "注意";
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--warn-line);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.result.warning[hidden],
+.warning[hidden] { display: none; }
+
+fieldset.sex {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 16px;
+}
+
+fieldset.sex legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+  float: left;
+  width: 100%;
+}
+
+label.choice {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+label.choice input {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.renal {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.renal th,
+.renal td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.renal thead th {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.renal tbody th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.renal tbody th small {
+  display: block;
+  font-size: 0.75rem;
+}
+
+.renal td {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.renal td.same {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.renal td:empty::before {
+  content: "—";
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.renal [hidden] { display: none; }
+
+.slope-head,
+.slope-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.slope-head {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.slope-row {
+  margin-bottom: 8px;
+}
+
+button.add {
+  min-height: 44px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--accent);
+  background: transparent;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+button.add:disabled {
+  opacity: 0.5;
+}
+
+.detail {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.detail:empty { display: none; }
+
+.hint {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+@media (max-width: 360px) {
+  .fields { grid-template-columns: 1fr; }
+  .spacer { display: none; }
+}
+
+/* ---- 見出しのアイコン ---- */
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- 図とグラフ ---- */
+:root {
+  --viz-s1: #257de0;        /* 系列1（患者の値） */
+  --viz-s2: #f47230;        /* 系列2（eGFRcys） */
+  --viz-muted: #cfd8d8;     /* 比較のための棒 */
+  --viz-zone-a: #e3e8e8;
+  --viz-zone-b: #cfd8d8;
+  --viz-warn: #fbb315;
+  --viz-serious: #f18a59;
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
+  --viz-surface: var(--card);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --viz-s1: #338ced;
+    --viz-s2: #e76624;
+    --viz-muted: #3e4b4b;
+    --viz-zone-a: #2c3636;
+    --viz-zone-b: #3e4b4b;
+    --viz-grid: #303030;
+    --viz-axis: #474747;
+  }
+}
+
+figure.chart {
+  margin: 14px 0 4px;
+}
+
+figure.chart[hidden] { display: none; }
+
+figure.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+figcaption {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.viz-label,
+.viz-tick,
+.viz-value {
+  font-family: inherit;
+}
+
+.viz-label { font-size: 10px; fill: var(--muted); }
+.viz-tick { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.viz-value { font-size: 11px; font-weight: 700; fill: var(--text); }
+
+.viz-zone-a, .viz-zone-g1, .viz-zone-g2 { fill: var(--viz-zone-a); }
+.viz-zone-b, .viz-zone-g3a, .viz-zone-g3b { fill: var(--viz-zone-b); }
+.viz-zone-g4, .viz-zone-warn { fill: var(--viz-warn); }
+.viz-zone-g5, .viz-zone-serious { fill: var(--viz-serious); }
+
+.viz-grid { stroke: var(--viz-grid); stroke-width: 1; }
+.viz-axis { stroke: var(--viz-axis); stroke-width: 1; }
+.viz-leader { stroke: var(--viz-axis); stroke-width: 1; }
+.viz-fit { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+
+.viz-mark, .viz-dot {
+  stroke: var(--viz-surface);
+  stroke-width: 2;
+}
+
+.viz-s1 { fill: var(--viz-s1); }
+.viz-s2 { fill: var(--viz-s2); }
+.viz-muted { fill: var(--viz-muted); }
+
+.viz-bar, .viz-dot { cursor: pointer; }
+.viz-bar:focus, .viz-dot:focus { outline: none; }
+.viz-bar:focus-visible, .viz-dot:focus-visible { stroke: var(--text); stroke-width: 2; }
+
+.legend {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend[hidden] { display: none; }
+
+.key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.key.square { border-radius: 2px; margin-left: 10px; }
+.key-s1 { background: var(--viz-s1); }
+.key-s2 { background: var(--viz-s2); }
+
+.tip {
+  margin: 4px 0 0;
+  min-height: 1.4em;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* ---- 計算式は折りたたむ ---- */
+details.formula {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+details.formula summary {
+  cursor: pointer;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+}
+
+details.formula summary::-webkit-details-marker { display: none; }
+details.formula summary { list-style: none; }
+details.formula summary::before { content: "▸"; margin-right: 6px; }
+details.formula[open] summary::before { content: "▾"; }
+
+details.formula p {
+  margin: 4px 0 0;
+}
+
+.source {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* ==== 2026-12-10 デザイン改訂：入力と結果を枠線で分け、図を主役にする ==== */
+:root {
+  --ink-line: #1c2526;
+  --gz-low: #84b9f3;
+  --gz-normal: #0aac23;
+  --gz-ob1: #fbb315;
+  --gz-ob2: #dc3c3d;
+  --face-g1: #2fa4e7;
+  --face-g2: #0aac23;
+  --face-g3a: #fbc531;
+  --face-g3b: #f59a3c;
+  --face-g4: #ef6c3a;
+  --face-g5: #dc3c3d;
+  --face-ink: #1c2526;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink-line: #c9d3d3;
+    --gz-low: #6aabf1;
+  }
+}
+
+.card {
+  border-radius: 20px;
+  padding: 18px;
+}
+
+.input-card {
+  border: 2px solid var(--ink-line);
+}
+
+.result-card {
+  border: 2px dashed var(--ink-line);
+}
+
+/* 入力 → 結果 の流れを示す下向きの三角 */
+.flow {
+  width: 0;
+  height: 0;
+  margin: -4px auto 12px;
+  border-left: 18px solid transparent;
+  border-right: 18px solid transparent;
+  border-top: 16px solid var(--ink-line);
+}
+
+/* 値と図を並べる（スマホでは縦、広い画面では横に ▶ を挟む） */
+.split {
+  display: grid;
+  gap: 8px;
+}
+
+/* ---- BMIメーター ---- */
+figure.gauge {
+  margin-top: 8px;
+  text-align: center;
+}
+
+figure.gauge svg {
+  max-width: 260px;
+  margin: 0 auto;
+}
+
+.bubble {
+  position: relative;
+  display: inline-block;
+  margin: 0 auto 12px;
+  padding: 6px 14px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  background: var(--card);
+  border: 2px solid var(--ink-line);
+  border-radius: 12px;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 12px;
+  height: 12px;
+  background: var(--card);
+  border-right: 2px solid var(--ink-line);
+  border-bottom: 2px solid var(--ink-line);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.bubble:empty { display: none; }
+
+#bmi-note {
+  margin: 10px 0 0;
+  text-align: left;
+}
+
+.gz { stroke: none; }
+.gz-low { fill: var(--gz-low); }
+.gz-normal { fill: var(--gz-normal); }
+.gz-ob1 { fill: var(--gz-ob1); }
+.gz-ob2 { fill: var(--gz-ob2); }
+.needle { fill: var(--text); }
+
+/* ---- 腎機能の比較表：行＝補正の有無（同じ単位）、列＝推算式 ---- */
+:root { --k-ccr: #5a6668; }
+@media (prefers-color-scheme: dark) { :root { --k-ccr: #9fabad; } }
+
+.rtable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.rtable [hidden] { display: none; }
+
+.rtable thead th {
+  padding: 0 4px 6px;
+  font-size: 0.9rem;
+  text-align: right;
+  border-bottom: 3px solid currentColor;
+}
+
+.rtable thead th.k-ccr { color: var(--k-ccr); }
+.rtable thead th.k-cr { color: var(--viz-s1); }
+.rtable thead th.k-cys { color: var(--viz-s2); }
+.rtable thead td { width: 34%; }
+
+.rtable tbody th {
+  padding: 10px 4px 10px 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.3;
+}
+
+.rtable tbody th small {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.rtable tbody th small.use {
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.rtable tbody tr + tr > * { border-top: 1px solid var(--line); }
+.rtable tbody tr.adj-col > * { border-top-style: dotted; }
+
+.rtable td {
+  padding: 10px 4px;
+  text-align: right;
+  vertical-align: top;
+}
+
+.rtable td b {
+  display: block;
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.rtable tr.adj-col td b { font-size: 1.1rem; }
+
+.rtable td b:empty::before,
+.rtable td.na {
+  content: "—";
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.rtable td.na { padding-top: 12px; }
+
+/* 値の下の細い棒（行ごとに0起点） */
+.rbar {
+  display: block;
+  height: 4px;
+  width: 0;
+  margin: 6px 0 0 auto;
+  border-radius: 2px;
+  background: var(--k-ccr);
+}
+
+.k-cr .rbar { background: var(--viz-s1); }
+.k-cys .rbar { background: var(--viz-s2); }
+
+.bsa-line {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.bsa-line b { color: var(--text); }
+.bsa-line b:empty::before { content: "—"; font-weight: 400; }
+
+/* ---- GFR区分の顔 ---- */
+figure.faces {
+  margin-top: 12px;
+}
+
+figure.faces svg {
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.face-bg { stroke: none; }
+.face-g1 .face-bg { fill: var(--face-g1); }
+.face-g2 .face-bg { fill: var(--face-g2); }
+.face-g3 .face-bg { fill: var(--face-g3a); }
+.face-g4 .face-bg { fill: var(--face-g3b); }
+.face-g5 .face-bg { fill: var(--face-g4); }
+.face-g6 .face-bg { fill: var(--face-g5); }
+.face-dim .face-bg { fill: var(--viz-muted); }
+.face-ink { fill: var(--face-ink); }
+.face-line { fill: none; stroke: var(--face-ink); stroke-width: 2; stroke-linecap: round; }
+.face-dim { opacity: 0.7; }
+
+/* ---- eGFR Slope：行番号と折れ線 ---- */
+.slope-head,
+.slope-row {
+  grid-template-columns: 30px 1fr 1fr;
+  align-items: center;
+}
+
+.slope-row .num {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--card);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.viz-line {
+  fill: none;
+  stroke: var(--viz-s1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* ---- 広い画面：値と図を横に並べ、間に ▶ ---- */
+@media (min-width: 760px) {
+  header, main { max-width: 880px; }
+
+  .split {
+    grid-template-columns: 1fr 28px 1fr;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .split > :first-child { grid-column: 1; }
+  .split > figure { grid-column: 3; margin: 0; }
+
+  .split::before {
+    content: "";
+    grid-column: 2;
+    grid-row: 1;
+    width: 0;
+    height: 0;
+    border-top: 18px solid transparent;
+    border-bottom: 18px solid transparent;
+    border-left: 20px solid var(--ink-line);
+    justify-self: center;
+  }
+
+  .split:has(figure[hidden])::before { display: none; }
+}
+
+@media (min-width: 760px) {
+  /* 広い画面で棒グラフ・折れ線が大きくなりすぎないようにする */
+  figure.chart:not(.gauge):not(.faces) svg { max-width: 560px; }
+}
