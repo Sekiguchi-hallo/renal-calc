@@ -2,7 +2,7 @@
 
 // アプリのファイルを端末に保存し、オフラインでも開けるようにする。
 // ファイルを変更したら CACHE の番号を上げる（古い保存分は自動で消える）。
-const CACHE = 'renal-calc-v15';
+const CACHE = 'renal-calc-v16';
 const FILES = [
   './',
   './index.html',
@@ -29,11 +29,24 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 保存してあるファイルを先に返す。なければネットワークから取る（同じサイトのファイルだけ）。
+// ネットにつながるときは最新のファイルを取り、保存分も入れ替える。
+// つながらない・3秒以内に返事がないときは、保存してあるファイルを返す（オフラインでも開ける）。
+const NETWORK_TIMEOUT_MS = 3000;
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req))
-  );
+  event.respondWith(networkFirst(req));
 });
+
+async function networkFirst(req) {
+  const cache = await caches.open(CACHE);
+  const fromNetwork = fetch(req, { cache: 'no-cache' }).then((res) => {
+    if (res.ok) cache.put(req, res.clone());
+    return res;
+  });
+  const cached = await cache.match(req, { ignoreSearch: true });
+  if (!cached) return fromNetwork;
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(cached), NETWORK_TIMEOUT_MS));
+  return Promise.race([fromNetwork.catch(() => cached), timeout]);
+}
