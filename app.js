@@ -400,6 +400,7 @@ function initPatient() {
     egfrCysAbsAdj: document.getElementById('egfr-cys-abs-adj'),
     cysRows: document.querySelectorAll('.cys-col'),
     rtable: document.querySelector('.rtable'),
+    absRow: document.querySelector('.abs-row'),
     gfrChart: document.getElementById('gfr-chart'),
     adjCols: document.querySelectorAll('.adj-col')
   };
@@ -442,6 +443,9 @@ function initPatient() {
     renalMode.textContent = '';
     bsaMethod.textContent = '';
     gfrCaption.textContent = 'GFR区分';
+    rn.absRow.hidden = isChild();
+    rn.rtable.classList.toggle('child', isChild());
+    document.getElementById('corr-use').textContent = isChild() ? 'CKDの重症度と薬の投与設計に' : 'CKDの重症度に';
     [rn.ccr, rn.ccrAdj, rn.egfr, rn.egfrAbs, rn.egfrAbsAdj, rn.egfrCys, rn.egfrCysAbs, rn.egfrCysAbsAdj, rn.bsa, rn.bsaAdj]
       .forEach((e) => { e.textContent = ''; });
     rn.adjCols.forEach((e) => { e.hidden = true; });
@@ -464,7 +468,7 @@ function initPatient() {
     rn.bsa.textContent = r.bsa.toFixed(2);
     if (r.child) {
       bsaMethod.textContent = '（Haycock式）';
-      renalMode.textContent = '18歳未満のため、小児の推算式（日本小児腎臓病学会）で計算しています。eCCrは小児では使いません。' +
+      renalMode.textContent = '18歳未満のため、小児の推算式（日本小児腎臓病学会）で計算しています。小児は薬の用量を体格で決めるため、投与設計にも体表面積補正値を使います（非補正値とeCCrは表示しません）。' +
         (r.byPct ? '2歳未満はGFRが生理的に低いため、月齢の基準値（中央値 ' + r.median.toFixed(1) + '）に対する割合（%GFR）でGFR区分を判定しています。' : '');
       if (r.byPct) gfrCaption.textContent = 'GFR区分（%GFRで判定）';
       if (r.crTooTall) {

@@ -802,3 +802,6 @@ button.reset:active { transform: scale(0.97); }
   font-size: 0.82rem;
   color: var(--muted);
 }
+/* 小児：eCCrの列を出さない（Cockcroft-Gault式は成人の式） */
+.rtable.child .k-ccr,
+.rtable.child td.na { display: none; }

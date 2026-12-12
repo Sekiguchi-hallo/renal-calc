@@ -95,12 +95,12 @@
             </thead>
             <tbody>
               <tr>
-                <th scope="row">体表面積補正<small>mL/min/1.73m²</small><small class="use">CKDの重症度に</small></th>
+                <th scope="row">体表面積補正<small>mL/min/1.73m²</small><small class="use" id="corr-use">CKDの重症度に</small></th>
                 <td class="na" aria-label="該当なし">—</td>
                 <td class="k-cr"><b id="egfr"></b><i class="rbar"></i></td>
                 <td class="k-cys cys-col" hidden><b id="egfr-cys"></b><i class="rbar"></i></td>
               </tr>
-              <tr>
+              <tr class="abs-row">
                 <th scope="row">非補正<small>mL/min</small><small class="use">薬の投与設計に</small></th>
                 <td class="k-ccr"><b id="ccr"></b><i class="rbar"></i></td>
                 <td class="k-cr"><b id="egfr-abs"></b><i class="rbar"></i></td>
@@ -125,7 +125,7 @@
         <summary>計算式と注意</summary>
         <p>eCCr：Cockcroft-Gault式（女性×0.85）。eGFRcr・eGFRcys：日本腎臓学会の推算式（女性はcr×0.739、cys×0.929）。未補正eGFR＝eGFR×体表面積÷1.73。体表面積：DuBois式。GFR区分は eGFR（mL/min/1.73m²）で判定します。</p>
         <p>シスタチンCを入れると、eGFRcysも並べて表示します。肥満ではシスタチンCの産生が増え、eGFRcysの精度も下がることがあります。</p>
-        <p><b>18歳未満</b>は日本小児腎臓病学会の推算式で計算します。eGFRcr＝110.2×（基準Cr÷血清Cr）＋2.93。基準Crは身長（m）から求めます（男児：−1.259Ht⁵＋7.815Ht⁴−18.57Ht³＋21.39Ht²−11.71Ht＋2.628、女児：−4.536Ht⁵＋27.16Ht⁴−63.47Ht³＋72.43Ht²−40.06Ht＋8.778）。3か月以上2歳未満は、R＝0.107×ln（月齢）＋0.656を掛けます。eGFRcys＝104.1÷シスタチンC−7.80（思春期は女児で高め、男児で低めに出ることがあります）。体表面積はHaycock式。eCCr（Cockcroft-Gault式）は小児には使いません。</p>
+        <p><b>18歳未満</b>は日本小児腎臓病学会の推算式で計算します。eGFRcr＝110.2×（基準Cr÷血清Cr）＋2.93。基準Crは身長（m）から求めます（男児：−1.259Ht⁵＋7.815Ht⁴−18.57Ht³＋21.39Ht²−11.71Ht＋2.628、女児：−4.536Ht⁵＋27.16Ht⁴−63.47Ht³＋72.43Ht²−40.06Ht＋8.778）。3か月以上2歳未満は、R＝0.107×ln（月齢）＋0.656を掛けます。eGFRcys＝104.1÷シスタチンC−7.80（思春期は女児で高め、男児で低めに出ることがあります）。体表面積はHaycock式。eCCr（Cockcroft-Gault式）は小児には使いません。小児の薬の用量はmg/kg・mg/m²のように体格で決めるため、投与設計にも体表面積補正値（mL/min/1.73m²）を使います。補正を外した値（mL/min）は表示しません（体格を二重に差し引くことになるため）。</p>
         <p>2歳以上はeGFRの値でGFR区分を判定します。3か月以上2歳未満はGFRが生理的に低いため、月齢の基準値（中央値：3〜5か月 91.7、6〜11か月 98.5、12〜17か月 106.3、18か月以上 113.1）に対する割合（%GFR）で判定します。3か月未満は対象外です。</p>
         <p class="source">出典（小児）：上村治．小児の正確な腎機能評価．小児科診療 2018;81(12):1695-1703</p>
       </details>
