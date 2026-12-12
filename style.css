@@ -793,3 +793,12 @@ button.reset {
 
 button.reset .icon { width: 18px; height: 18px; margin: 0; }
 button.reset:active { transform: scale(0.97); }
+
+/* ---- 小児モード ---- */
+[hidden] { display: none !important; }
+#crref-detail { white-space: pre-line; }
+.mode-note {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}

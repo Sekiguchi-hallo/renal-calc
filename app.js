@@ -32,8 +32,10 @@ function countDaysInclusive(a, b) {
 
 // ---- 体格（BMI・標準体重・補正体重） ----
 
-const HEIGHT_RANGE = [100, 250]; // cm（暫定）
-const WEIGHT_RANGE = [20, 300];  // kg（暫定）
+const HEIGHT_RANGE = [100, 250]; // cm（暫定・成人）
+const WEIGHT_RANGE = [20, 300];  // kg（暫定・成人）
+const HEIGHT_RANGE_CHILD = [40, 200]; // cm（暫定・18歳未満）
+const WEIGHT_RANGE_CHILD = [2, 150];  // kg（暫定・18歳未満）
 
 // 小数1桁に丸める。肥満の判定もこの値で行い、画面の数字と判定を一致させる。
 function round1(x) {
@@ -46,13 +48,16 @@ function toNumber(value) {
   return Number(value);
 }
 
+// child：18歳未満なら true。小児では入力の範囲を広げ、成人の肥満の判定はしない。
 // 戻り値：null（未入力） / { error: 'range' } / 計算結果
-function calcBody(heightCm, weightKg) {
+function calcBody(heightCm, weightKg, child) {
   const h = toNumber(heightCm);
   const w = toNumber(weightKg);
   if (h === null || w === null) return null;
-  if (!(h >= HEIGHT_RANGE[0] && h <= HEIGHT_RANGE[1]) || !(w >= WEIGHT_RANGE[0] && w <= WEIGHT_RANGE[1])) {
-    return { error: 'range' };
+  const hr = child ? HEIGHT_RANGE_CHILD : HEIGHT_RANGE;
+  const wr = child ? WEIGHT_RANGE_CHILD : WEIGHT_RANGE;
+  if (!(h >= hr[0] && h <= hr[1]) || !(w >= wr[0] && w <= wr[1])) {
+    return { error: 'range', hr, wr };
   }
   const m = h / 100;
   const bmi = w / (m * m);
@@ -60,20 +65,23 @@ function calcBody(heightCm, weightKg) {
   const adjbw = ibw + 0.4 * (w - ibw);
   const ratio = (w / ibw) * 100;
   const shown = { bmi: round1(bmi), ibw: round1(ibw), ratio: round1(ratio), adjbw: round1(adjbw) };
-  const obeseByBmi = shown.bmi >= 25;
-  const obeseByRatio = shown.ratio > 120;
+  const obeseByBmi = !child && shown.bmi >= 25;
+  const obeseByRatio = !child && shown.ratio > 120;
   return {
     ...shown,
     obese: obeseByBmi || obeseByRatio,
     obeseByBmi,
     obeseByRatio,
+    child: !!child,
     raw: { heightCm: h, weightKg: w, adjbw } // 腎機能の計算には丸める前の値を使う
   };
 }
 
 // ---- 腎機能（eCCr・eGFR） ----
 
-const AGE_RANGE = [18, 120];  // 歳（JSN eGFRcr は18歳以上が対象）
+const AGE_RANGE = [0, 120];   // 歳
+const ADULT_AGE = 18;         // これ未満は小児の推算式（日本小児腎臓病学会）を使う
+const CHILD_MIN_MONTHS = 3;   // 小児の推算式は3か月以上が対象
 const SCR_RANGE = [0.1, 20];  // mg/dL（暫定）
 
 // Cockcroft-Gault式（mL/min）
@@ -101,31 +109,85 @@ function jsnEgfrCys(age, cys, sex) {
   return (sex === 'f' ? v * 0.929 : v) - 8;
 }
 
-// 戻り値：null（未入力） / { error: 'age' | 'ageRange' | 'scrRange' | 'cysRange' } / 計算結果
+// ---- 小児（18歳未満）：日本小児腎臓病学会の推算式 ----
+// 出典：上村治．小児の正確な腎機能評価．小児科診療 2018;81(12):1695-1703（資料/ノート/08）
+
+// 身長（m）から基準Cr（mg/dL）を求める五次式（2〜18歳の正常値から作成）
+function childRefCr(heightM, sex) {
+  const L = heightM;
+  if (sex === 'f') {
+    return -4.536 * L ** 5 + 27.16 * L ** 4 - 63.47 * L ** 3 + 72.43 * L ** 2 - 40.06 * L + 8.778;
+  }
+  return -1.259 * L ** 5 + 7.815 * L ** 4 - 18.57 * L ** 3 + 21.39 * L ** 2 - 11.71 * L + 2.628;
+}
+// 女児の五次式は身長175cmを超えると値が下がり、基準Crとして使えない
+const CHILD_REFCR_MAX_HEIGHT_F = 175;
+
+// 小児eGFRcr（mL/min/1.73m²）。3か月以上2歳未満は係数Rを掛ける
+function childEgfrCr(heightCm, scr, sex, months) {
+  const v = 110.2 * (childRefCr(heightCm / 100, sex) / scr) + 2.93;
+  return months !== null && months < 24 ? v * (0.107 * Math.log(months) + 0.656) : v;
+}
+
+// 小児eGFRcys（mL/min/1.73m²）
+function childEgfrCys(cys) {
+  return 104.1 / cys - 7.80;
+}
+
+// Haycock式（m²）
+function bsaHaycock(weightKg, heightCm) {
+  return 0.024265 * Math.pow(weightKg, 0.5378) * Math.pow(heightCm, 0.3964);
+}
+
+// 3か月以上2歳未満のGFR基準値（中央値, mL/min/1.73m²）。%GFRでGFR区分を決める
+function childGfrMedian(months) {
+  if (months < 6) return 91.7;
+  if (months < 12) return 98.5;
+  if (months < 18) return 106.3;
+  return 113.1;
+}
+
+// 戻り値：null（未入力） / { error: 'months' | 'infant' | 'ageRange' | 'scrRange' | 'cysRange' } / 計算結果
 // body は calcBody の結果（身長・体重が未入力なら null）
 // 血清CrとシスタチンCは、どちらか片方だけでもその分を計算する。
-function calcRenal(ageIn, sex, scrIn, cysIn, body) {
+// 年齢（歳）と、2歳未満のときの「＋か月」から、月齢を求める。
+// 戻り値：{ age, months }（months は2歳未満のときだけ数値、それ以外は null） / { error } / null（未入力）
+function parseAge(ageIn, monthsIn) {
   const age = toNumber(ageIn);
+  if (age === null) return null;
+  if (!Number.isInteger(age) || age < AGE_RANGE[0] || age > AGE_RANGE[1]) return { error: 'ageRange' };
+  if (age >= 2) return { age, months: null };
+  const mo = toNumber(monthsIn);
+  if (mo === null || !Number.isInteger(mo) || mo < 0 || mo > 11) return { error: 'months' };
+  const months = age * 12 + mo;
+  if (months < CHILD_MIN_MONTHS) return { error: 'infant' };
+  return { age, months };
+}
+
+function calcRenal(ageIn, monthsIn, sex, scrIn, cysIn, body) {
   const scr = toNumber(scrIn);
   const cys = toNumber(cysIn);
-  if (age === null || (scr === null && cys === null) || !sex || !body) return null;
+  const a = parseAge(ageIn, monthsIn);
+  if (a === null || (scr === null && cys === null) || !sex || !body) return null;
+  if (a.error) return { error: a.error };
   if (body.error) return null; // 身長・体重の注意は体格カードに出している
-  if (!Number.isInteger(age) || age > AGE_RANGE[1]) return { error: 'ageRange' };
-  if (age < AGE_RANGE[0]) return { error: 'age' };
   if (scr !== null && !(scr >= SCR_RANGE[0] && scr <= SCR_RANGE[1])) return { error: 'scrRange' };
   if (cys !== null && !(cys >= CYS_RANGE[0] && cys <= CYS_RANGE[1])) return { error: 'cysRange' };
+  const age = a.age;
+  if (age < ADULT_AGE) return calcRenalChild(a, sex, scr, cys, body);
 
   const { heightCm, weightKg, adjbw } = body.raw;
   const bsa = bsaDuBois(weightKg, heightCm);
   const bsaAdj = body.obese ? bsaDuBois(adjbw, heightCm) : null;
-  const r = { obese: body.obese, bsa, bsaAdj, cr: null, cys: null };
+  const r = { child: false, obese: body.obese, bsa, bsaAdj, cr: null, cys: null };
 
   if (scr !== null) {
     const egfr = jsnEgfrCr(age, scr, sex);
     r.cr = {
       egfr,
       ccr: cockcroftGault(age, weightKg, scr, sex),
-      egfrAbs: egfr * bsa / 1.73
+      egfrAbs: egfr * bsa / 1.73,
+      stage: egfr
     };
     if (body.obese) {
       r.cr.ccrAdj = cockcroftGault(age, adjbw, scr, sex);
@@ -135,10 +197,38 @@ function calcRenal(ageIn, sex, scrIn, cysIn, body) {
 
   if (cys !== null) {
     const egfr = jsnEgfrCys(age, cys, sex);
-    r.cys = { egfr, valid: egfr > 0 };
+    r.cys = { egfr, valid: egfr > 0, stage: egfr };
     if (r.cys.valid) {
       r.cys.egfrAbs = egfr * bsa / 1.73;
       if (body.obese) r.cys.egfrAbsAdj = egfr * bsaAdj / 1.73;
+    }
+  }
+  return r;
+}
+
+// 小児の腎機能。eCCrは計算しない（Cockcroft-Gault式は成人の式）。肥満の補正体重も使わない。
+function calcRenalChild(a, sex, scr, cys, body) {
+  const { heightCm, weightKg } = body.raw;
+  const bsa = bsaHaycock(weightKg, heightCm);
+  const byPct = a.months !== null; // 2歳未満は%GFRで区分
+  const median = byPct ? childGfrMedian(a.months) : null;
+  const r = { child: true, months: a.months, byPct, median, obese: false, bsa, bsaAdj: null, cr: null, cys: null };
+  const stage = (egfr) => (byPct ? (egfr / median) * 100 : egfr);
+
+  if (scr !== null) {
+    if (sex === 'f' && heightCm > CHILD_REFCR_MAX_HEIGHT_F) {
+      r.crTooTall = true;
+    } else {
+      const egfr = childEgfrCr(heightCm, scr, sex, a.months);
+      r.cr = { egfr, ccr: null, egfrAbs: egfr * bsa / 1.73, stage: stage(egfr) };
+    }
+  }
+  if (cys !== null) {
+    const egfr = childEgfrCys(cys);
+    r.cys = { egfr, valid: egfr > 0 };
+    if (r.cys.valid) {
+      r.cys.egfrAbs = egfr * bsa / 1.73;
+      r.cys.stage = stage(egfr);
     }
   }
   return r;
@@ -173,13 +263,72 @@ const CR_COUNTS = {
 };
 const CR_LOW_PERCENT = 10; // 位置の中間がこれ未満なら注意文
 
-// 戻り値：null（未入力・範囲外） / { error: 'age' }（20歳未満） / 位置
-function calcCrReference(ageIn, sex, scrIn) {
-  const age = toNumber(ageIn);
+// 日本人小児の基準値 [2.5, 50, 97.5パーセンタイル]（上村 2018 表1・表2）
+// from：その区分が始まる月齢。12歳以上は男女別。17歳以上は資料に基準値がない。
+const CHILD_CR_REF = [
+  { from: 3, label: '3〜5か月', v: [0.14, 0.20, 0.26] },
+  { from: 6, label: '6〜8か月', v: [0.14, 0.22, 0.31] },
+  { from: 9, label: '9〜11か月', v: [0.14, 0.22, 0.34] },
+  { from: 12, label: '1歳', v: [0.16, 0.23, 0.32] },
+  { from: 24, label: '2歳', v: [0.17, 0.24, 0.37] },
+  { from: 36, label: '3歳', v: [0.21, 0.27, 0.37] },
+  { from: 48, label: '4歳', v: [0.20, 0.30, 0.40] },
+  { from: 60, label: '5歳', v: [0.25, 0.34, 0.45] },
+  { from: 72, label: '6歳', v: [0.25, 0.34, 0.48] },
+  { from: 84, label: '7歳', v: [0.28, 0.37, 0.49] },
+  { from: 96, label: '8歳', v: [0.29, 0.40, 0.53] },
+  { from: 108, label: '9歳', v: [0.34, 0.41, 0.51] },
+  { from: 120, label: '10歳', v: [0.30, 0.41, 0.57] },
+  { from: 132, label: '11歳', v: [0.35, 0.45, 0.58] },
+  { from: 144, label: '12歳', m: [0.40, 0.53, 0.61], f: [0.40, 0.52, 0.66] },
+  { from: 156, label: '13歳', m: [0.42, 0.59, 0.80], f: [0.41, 0.53, 0.69] },
+  { from: 168, label: '14歳', m: [0.54, 0.65, 0.96], f: [0.46, 0.58, 0.71] },
+  { from: 180, label: '15歳', m: [0.48, 0.68, 0.93], f: [0.47, 0.56, 0.72] },
+  { from: 192, label: '16歳', m: [0.62, 0.73, 0.96], f: [0.51, 0.59, 0.74] }
+];
+const CHILD_CYS_REF = [
+  { from: 3, label: '3〜5か月', v: [0.88, 1.06, 1.26] },
+  { from: 6, label: '6〜11か月', v: [0.72, 0.98, 1.25] },
+  { from: 12, label: '12〜17か月', v: [0.72, 0.91, 1.14] },
+  { from: 18, label: '18〜23か月', v: [0.71, 0.85, 1.04] },
+  { from: 24, label: '2〜11歳', v: [0.61, 0.78, 0.95] },
+  { from: 144, label: '12〜14歳', m: [0.71, 0.86, 1.04], f: [0.61, 0.74, 0.91] },
+  { from: 180, label: '15〜16歳', m: [0.53, 0.75, 0.92], f: [0.46, 0.61, 0.85] }
+];
+const CHILD_REF_END_MONTHS = 204; // 17歳から先は基準値なし
+
+// 小児の値を年齢別の基準範囲と比べる。戻り値：null（基準値なし） / { label, lo, mid, hi, pos: 'low'|'in'|'high' }
+function childReference(table, totalMonths, sex, value) {
+  if (totalMonths < CHILD_MIN_MONTHS || totalMonths >= CHILD_REF_END_MONTHS) return null;
+  let row = null;
+  for (const r of table) if (totalMonths >= r.from) row = r;
+  const v = row.v || row[sex];
+  const pos = value < v[0] ? 'low' : value > v[2] ? 'high' : 'in';
+  return { label: row.label, lo: v[0], mid: v[1], hi: v[2], pos };
+}
+
+// 戻り値：null（未入力・範囲外） / { error: 'age' }（18〜19歳） / { child: true, ... } / 位置
+function calcCrReference(ageIn, monthsIn, sex, scrIn, cysIn) {
+  const a = parseAge(ageIn, monthsIn);
   const scr = toNumber(scrIn);
-  if (age === null || scr === null || !sex) return null;
-  if (!Number.isInteger(age) || age > AGE_RANGE[1] || age < AGE_RANGE[0]) return null;
-  if (!(scr >= SCR_RANGE[0] && scr <= SCR_RANGE[1])) return null;
+  const cys = toNumber(cysIn);
+  if (a === null || a.error || !sex) return null;
+  const age = a.age;
+  if (age < ADULT_AGE) {
+    // 2歳以上は誕生日の歳を月齢にする（例：5歳→60か月）。基準値の表は歳ごとなのでこれで足りる
+    const months = a.months !== null ? a.months : age * 12;
+    const okScr = scr !== null && scr >= SCR_RANGE[0] && scr <= SCR_RANGE[1];
+    const okCys = cys !== null && cys >= CYS_RANGE[0] && cys <= CYS_RANGE[1];
+    if (!okScr && !okCys) return null;
+    return {
+      child: true,
+      sexLabel: sex === 'f' ? '女児' : '男児',
+      noRef: months >= CHILD_REF_END_MONTHS,
+      cr: okScr ? childReference(CHILD_CR_REF, months, sex, scr) : null,
+      cys: okCys ? childReference(CHILD_CYS_REF, months, sex, cys) : null
+    };
+  }
+  if (scr === null || !(scr >= SCR_RANGE[0] && scr <= SCR_RANGE[1])) return null;
   if (age < 20) return { error: 'age' };
   const ageIdx = Math.min(Math.floor(age / 10) - 2, 5);
   const counts = CR_COUNTS[sex][ageIdx];
@@ -227,6 +376,14 @@ function initPatient() {
   const inAge = document.getElementById('age');
   const inScr = document.getElementById('scr');
   const inCys = document.getElementById('cys');
+  const inMonths = document.getElementById('months');
+  const monthsField = document.getElementById('months-field');
+  const renalMode = document.getElementById('renal-mode');
+  const bsaMethod = document.getElementById('bsa-method');
+  const gfrCaption = document.getElementById('gfr-caption');
+  const bodyChildNote = document.getElementById('body-child-note');
+  const adultOnly = document.querySelectorAll('.adult-only');
+  const childOnly = document.querySelectorAll('.child-only');
   const sexInputs = document.querySelectorAll('input[name="sex"]');
   const warn = document.getElementById('body-warning');
   const renalWarn = document.getElementById('renal-warning');
@@ -271,11 +428,20 @@ function initPatient() {
     return checked ? checked.value : '';
   }
 
+  // 年齢が入っていて18歳未満なら小児として扱う
+  function isChild() {
+    const age = toNumber(inAge.value);
+    return age !== null && Number.isInteger(age) && age >= 0 && age < ADULT_AGE;
+  }
+
   function updateRenal(body) {
-    const r = calcRenal(inAge.value, selectedSex(), inScr.value, inCys.value, body);
+    const r = calcRenal(inAge.value, inMonths.value, selectedSex(), inScr.value, inCys.value, body);
     renderGfrChart(rn.gfrChart, r);
     renalWarn.hidden = true;
     renalWarn.textContent = '';
+    renalMode.textContent = '';
+    bsaMethod.textContent = '';
+    gfrCaption.textContent = 'GFR区分';
     [rn.ccr, rn.ccrAdj, rn.egfr, rn.egfrAbs, rn.egfrAbsAdj, rn.egfrCys, rn.egfrCysAbs, rn.egfrCysAbsAdj, rn.bsa, rn.bsaAdj]
       .forEach((e) => { e.textContent = ''; });
     rn.adjCols.forEach((e) => { e.hidden = true; });
@@ -284,7 +450,8 @@ function initPatient() {
     if (r === null) return;
     if (r.error) {
       const messages = {
-        age: 'この推算式は18歳以上が対象です。',
+        months: '2歳未満は「＋か月」に0〜11の整数を入力してください（例：1歳5か月なら 1 と 5）。',
+        infant: '3か月未満は、小児の推算式の対象外です。',
         ageRange: '年齢は' + AGE_RANGE.join('〜') + '歳の整数で入力してください。',
         scrRange: '血清Crは' + SCR_RANGE.join('〜') + 'mg/dLの範囲で入力してください。',
         cysRange: 'シスタチンCは' + CYS_RANGE.join('〜') + 'mg/Lの範囲で入力してください。'
@@ -295,8 +462,18 @@ function initPatient() {
     }
     const f1 = (x) => x.toFixed(1);
     rn.bsa.textContent = r.bsa.toFixed(2);
+    if (r.child) {
+      bsaMethod.textContent = '（Haycock式）';
+      renalMode.textContent = '18歳未満のため、小児の推算式（日本小児腎臓病学会）で計算しています。eCCrは小児では使いません。' +
+        (r.byPct ? '2歳未満はGFRが生理的に低いため、月齢の基準値（中央値 ' + r.median.toFixed(1) + '）に対する割合（%GFR）でGFR区分を判定しています。' : '');
+      if (r.byPct) gfrCaption.textContent = 'GFR区分（%GFRで判定）';
+      if (r.crTooTall) {
+        renalWarn.hidden = false;
+        renalWarn.textContent = '身長が' + CHILD_REFCR_MAX_HEIGHT_F + 'cmを超える女児では、小児の式の基準Crが正しく求まらないため、eGFRcrを表示しません。';
+      }
+    }
     if (r.cr) {
-      rn.ccr.textContent = f1(r.cr.ccr);
+      if (r.cr.ccr !== null) rn.ccr.textContent = f1(r.cr.ccr);
       rn.egfr.textContent = f1(r.cr.egfr);
       rn.egfrAbs.textContent = f1(r.cr.egfrAbs);
     }
@@ -327,13 +504,33 @@ function initPatient() {
   };
 
   function updateCrRef() {
-    const r = calcCrReference(inAge.value, selectedSex(), inScr.value);
-    renderCrHistogram(crRef.chart, crRef.tip, r, r && !r.error ? CR_COUNTS[selectedSex()][r.ageIdx] : null, CR_BIN_LABEL);
+    const r = calcCrReference(inAge.value, inMonths.value, selectedSex(), inScr.value, inCys.value);
+    const adultRef = r && !r.error && !r.child;
+    renderCrHistogram(crRef.chart, crRef.tip, adultRef ? r : null, adultRef ? CR_COUNTS[selectedSex()][r.ageIdx] : null, CR_BIN_LABEL);
     crRef.warn.hidden = true;
     crRef.warn.textContent = '';
     crRef.out.textContent = '';
     crRef.detail.textContent = '';
     if (r === null) return;
+    if (r.child) {
+      if (r.noRef) {
+        crRef.detail.textContent = '17歳の基準値は資料にないため、表示しません。';
+        return;
+      }
+      const posText = { low: '基準範囲より低い', in: '基準範囲内', high: '基準範囲より高い' };
+      const line = (name, x, unit) => name + '：' + posText[x.pos] + '（' + r.sexLabel + '・' + x.label + '：中央値 ' + x.mid.toFixed(2) +
+        '、基準範囲 ' + x.lo.toFixed(2) + '〜' + x.hi.toFixed(2) + ' ' + unit + '）';
+      const lines = [];
+      if (r.cr) lines.push(line('Cr', r.cr, 'mg/dL'));
+      if (r.cys) lines.push(line('シスタチンC', r.cys, 'mg/L'));
+      crRef.out.textContent = r.cr ? 'Crは同年齢の' + posText[r.cr.pos] : 'シスタチンCは同年齢の' + posText[r.cys.pos];
+      crRef.detail.textContent = lines.join('\n');
+      if (r.cr && r.cr.pos === 'low') {
+        crRef.warn.hidden = false;
+        crRef.warn.textContent = '同年齢と比べてCrが低い値です。筋肉量が少ない場合、Crを使うeGFRは過大評価になる可能性があります。シスタチンCを使うeGFRも参考にしてください。';
+      }
+      return;
+    }
     if (r.error === 'age') {
       crRef.detail.textContent = '統計が20歳以上のため、表示しません。';
       return;
@@ -347,19 +544,26 @@ function initPatient() {
   }
 
   function update() {
+    const age = toNumber(inAge.value);
+    monthsField.hidden = !(age !== null && Number.isInteger(age) && age >= 0 && age < 2);
+    if (monthsField.hidden) inMonths.value = '';
+    const child = isChild();
+    adultOnly.forEach((e) => { e.hidden = child; });
+    childOnly.forEach((e) => { e.hidden = !child; });
+    bodyChildNote.hidden = !child;
     updateCrRef();
-    const r = calcBody(inH.value, inW.value);
+    const r = calcBody(inH.value, inW.value, child);
     warn.hidden = true;
     warn.textContent = '';
     clear();
-    renderBmiChart(el.bmiChart, el.bmiBubble, r);
+    renderBmiChart(el.bmiChart, el.bmiBubble, child ? null : r);
     el.bmiNote.hidden = true;
     el.bmiNote.textContent = '';
     updateRenal(r);
     if (r === null) return;
     if (r.error === 'range') {
       warn.hidden = false;
-      warn.textContent = '身長は' + HEIGHT_RANGE.join('〜') + 'cm、体重は' + WEIGHT_RANGE.join('〜') + 'kgの範囲で入力してください。';
+      warn.textContent = '身長は' + r.hr.join('〜') + 'cm、体重は' + r.wr.join('〜') + 'kgの範囲で入力してください。';
       return;
     }
     el.bmi.textContent = fmt(r.bmi) + ' kg/m²';
@@ -376,7 +580,7 @@ function initPatient() {
     }
   }
 
-  [inH, inW, inAge, inScr, inCys].forEach((e) => e.addEventListener('input', update));
+  [inH, inW, inAge, inMonths, inScr, inCys].forEach((e) => e.addEventListener('input', update));
   sexInputs.forEach((e) => e.addEventListener('change', update));
   update();
 }

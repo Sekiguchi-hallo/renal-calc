@@ -2,7 +2,7 @@
 
 // アプリのファイルを端末に保存し、オフラインでも開けるようにする。
 // ファイルを変更したら CACHE の番号を上げる（古い保存分は自動で消える）。
-const CACHE = 'renal-calc-v16';
+const CACHE = 'renal-calc-v17';
 const FILES = [
   './',
   './index.html',

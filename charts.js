@@ -149,8 +149,11 @@ function drawFace(svg, cx, cy, rad, idx, active) {
 }
 
 function renderGfrChart(svg, renal) {
-  const cr = renal && !renal.error && renal.cr ? renal.cr.egfr : null;
-  const cys = renal && !renal.error && renal.cys && renal.cys.valid ? renal.cys.egfr : null;
+  // stage：区分を決める値（2歳未満は%GFR、それ以外はeGFR）
+  const cr = renal && !renal.error && renal.cr ? renal.cr.stage : null;
+  const cys = renal && !renal.error && renal.cys && renal.cys.valid ? renal.cys.stage : null;
+  const pct = !!(renal && renal.byPct);
+  const fmt = (v) => (pct ? Math.round(v) + '%' : v.toFixed(1));
   if (cr === null && cys === null) { svgClear(svg); showFigure(svg, false); return; }
   showFigure(svg, true);
   svgClear(svg);
@@ -163,10 +166,10 @@ function renderGfrChart(svg, renal) {
     const active = i === crIdx || i === cysIdx;
     drawFace(svg, cx, cy, active ? 21 : 15, i, active);
     svgText(svg, cx, 88, f.g, active ? 'viz-value' : 'viz-label');
-    svgText(svg, cx, 101, f.range, 'viz-tick');
+    svgText(svg, cx, 101, pct ? f.range + '%' : f.range, 'viz-tick');
     const tags = [];
-    if (i === crIdx) tags.push('cr ' + cr.toFixed(1));
-    if (i === cysIdx) tags.push('cys ' + cys.toFixed(1));
+    if (i === crIdx) tags.push('cr ' + fmt(cr));
+    if (i === cysIdx) tags.push('cys ' + fmt(cys));
     tags.forEach((t, k) => svgText(svg, cx, 11 + k * 11 - (tags.length - 1) * 5, t, 'viz-value'));
   });
   const parts = [];

@@ -28,7 +28,10 @@
       <h2 id="patient-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>患者情報</h2>
       <div class="fields">
         <label>年齢（歳）
-          <input type="number" id="age" inputmode="numeric" step="1" min="18" max="120" autocomplete="off">
+          <input type="number" id="age" inputmode="numeric" step="1" min="0" max="120" autocomplete="off">
+        </label>
+        <label id="months-field" hidden>＋か月（2歳未満）
+          <input type="number" id="months" inputmode="numeric" step="1" min="0" max="11" autocomplete="off">
         </label>
         <fieldset class="sex">
           <legend>性別</legend>
@@ -42,10 +45,10 @@
           <input type="number" id="cys" inputmode="decimal" step="0.01" min="0.1" max="10" autocomplete="off">
         </label>
         <label>身長（cm）
-          <input type="number" id="height" inputmode="decimal" step="0.1" min="100" max="250" autocomplete="off">
+          <input type="number" id="height" inputmode="decimal" step="0.1" min="40" max="250" autocomplete="off">
         </label>
         <label>体重（kg）
-          <input type="number" id="weight" inputmode="decimal" step="0.1" min="20" max="300" autocomplete="off">
+          <input type="number" id="weight" inputmode="decimal" step="0.1" min="2" max="300" autocomplete="off">
         </label>
       </div>
     </section>
@@ -55,11 +58,12 @@
     <section class="card result-card" aria-labelledby="body-title">
       <h2 id="body-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 10a4.5 4.5 0 0 1 7 0"/><path d="M12 10.5l1.5-2"/></svg>体格</h2>
       <div id="body-warning" class="warning" role="status" hidden></div>
+      <p id="body-child-note" class="detail" hidden>小児には成人の肥満の基準（BMI 25、標準体重＝22×身長²）が当てはまらないため、BMIだけを表示します。</p>
       <div class="split">
         <dl class="values">
           <div><dt>BMI</dt><dd id="bmi"></dd></div>
-          <div><dt>標準体重</dt><dd id="ibw"></dd></div>
-          <div><dt>標準体重比</dt><dd id="ibw-ratio"></dd></div>
+          <div class="adult-only"><dt>標準体重</dt><dd id="ibw"></dd></div>
+          <div class="adult-only"><dt>標準体重比</dt><dd id="ibw-ratio"></dd></div>
           <div id="adjbw-row" hidden><dt>補正体重</dt><dd id="adjbw"></dd></div>
         </dl>
         <figure class="chart gauge" hidden>
@@ -77,6 +81,7 @@
     <section class="card result-card" aria-labelledby="renal-title">
       <h2 id="renal-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15.5 4.5c-3 0-5 2.6-5 5.2 0 1.4 1.3 1.9 1.3 3.3s-1.3 1.8-1.3 3.3c0 2.2 1.8 3.7 4 3.7 3.3 0 5.5-3.9 5.5-7.8s-1.6-7.7-4.5-7.7z"/><path d="M10.5 12H6.5c-1.2 0-2 .9-2 2v5"/></svg>腎機能</h2>
       <div id="renal-warning" class="warning" role="status" hidden></div>
+      <p id="renal-mode" class="detail mode-note"></p>
       <div class="split">
         <div class="rcompare">
           <table class="rtable">
@@ -109,10 +114,10 @@
               </tr>
             </tbody>
           </table>
-          <p class="bsa-line">体表面積 <b id="bsa"></b> m²<span class="adj-col" hidden>（補正体重で <b id="bsa-adj"></b> m²）</span></p>
+          <p class="bsa-line">体表面積 <b id="bsa"></b> m²<span id="bsa-method"></span><span class="adj-col" hidden>（補正体重で <b id="bsa-adj"></b> m²）</span></p>
         </div>
         <figure class="chart faces" hidden>
-          <figcaption>GFR区分</figcaption>
+          <figcaption id="gfr-caption">GFR区分</figcaption>
           <svg id="gfr-chart" viewBox="0 0 300 104" role="img" aria-label="GFR区分の顔アイコン"></svg>
         </figure>
       </div>
@@ -120,6 +125,9 @@
         <summary>計算式と注意</summary>
         <p>eCCr：Cockcroft-Gault式（女性×0.85）。eGFRcr・eGFRcys：日本腎臓学会の推算式（女性はcr×0.739、cys×0.929）。未補正eGFR＝eGFR×体表面積÷1.73。体表面積：DuBois式。GFR区分は eGFR（mL/min/1.73m²）で判定します。</p>
         <p>シスタチンCを入れると、eGFRcysも並べて表示します。肥満ではシスタチンCの産生が増え、eGFRcysの精度も下がることがあります。</p>
+        <p><b>18歳未満</b>は日本小児腎臓病学会の推算式で計算します。eGFRcr＝110.2×（基準Cr÷血清Cr）＋2.93。基準Crは身長（m）から求めます（男児：−1.259Ht⁵＋7.815Ht⁴−18.57Ht³＋21.39Ht²−11.71Ht＋2.628、女児：−4.536Ht⁵＋27.16Ht⁴−63.47Ht³＋72.43Ht²−40.06Ht＋8.778）。3か月以上2歳未満は、R＝0.107×ln（月齢）＋0.656を掛けます。eGFRcys＝104.1÷シスタチンC−7.80（思春期は女児で高め、男児で低めに出ることがあります）。体表面積はHaycock式。eCCr（Cockcroft-Gault式）は小児には使いません。</p>
+        <p>2歳以上はeGFRの値でGFR区分を判定します。3か月以上2歳未満はGFRが生理的に低いため、月齢の基準値（中央値：3〜5か月 91.7、6〜11か月 98.5、12〜17か月 106.3、18か月以上 113.1）に対する割合（%GFR）で判定します。3か月未満は対象外です。</p>
+        <p class="source">出典（小児）：上村治．小児の正確な腎機能評価．小児科診療 2018;81(12):1695-1703</p>
       </details>
     </section>
 
@@ -136,8 +144,10 @@
       <details class="formula">
         <summary>この目安について</summary>
         <p>同じ性別・年代の一般住民の血清Crの分布で、患者の値がどのあたりかを示します。統計は0.1〜0.2 mg/dL刻みの階級のため、位置は幅で示します。対象は入院患者ではなく一般住民です。</p>
+        <p>18歳未満は、日本人小児の年齢別の基準値（2.5〜97.5パーセンタイル）と比べます。基準値は3か月以上17歳未満が対象です。</p>
       </details>
-      <p class="source">出典：厚生労働省「国民健康・栄養調査」表40-1（2010〜2019年のうち8年分を合算）をもとに作成</p>
+      <p class="source adult-only">出典：厚生労働省「国民健康・栄養調査」表40-1（2010〜2019年のうち8年分を合算）をもとに作成</p>
+      <p class="source child-only" hidden>出典：上村治．小児の正確な腎機能評価．小児科診療 2018;81(12):1695-1703（表1・表2：日本人小児の基準値）</p>
     </section>
 
     <section class="card input-card" aria-labelledby="slope-title">
