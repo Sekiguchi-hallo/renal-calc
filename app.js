@@ -148,7 +148,10 @@ function childGfrMedian(months) {
 }
 
 // 戻り値：null（未入力） / { error: 'months' | 'infant' | 'ageRange' | 'scrRange' | 'cysRange' } / 計算結果
-// body は calcBody の結果（身長・体重が未入力なら null）
+// body は calcBody の結果（身長・体重が未入力なら null）。
+// 体表面積補正eGFRは年齢・性別・Cr（またはシスタチンC）だけで出せるため、body がなくても計算する。
+// 身長・体重があるときだけ、体表面積・非補正値・eCCrを足す（r.noBody が true なら足していない）。
+// 小児のeGFRcrは基準Crに身長を使うので、heightIn（身長の入力）だけでも計算する。
 // 血清CrとシスタチンCは、どちらか片方だけでもその分を計算する。
 // 年齢（歳）と、2歳未満のときの「＋か月」から、月齢を求める。
 // 戻り値：{ age, months }（months は2歳未満のときだけ数値、それ以外は null） / { error } / null（未入力）
@@ -164,22 +167,35 @@ function parseAge(ageIn, monthsIn) {
   return { age, months };
 }
 
-function calcRenal(ageIn, monthsIn, sex, scrIn, cysIn, body) {
+function calcRenal(ageIn, monthsIn, sex, scrIn, cysIn, body, heightIn) {
   const scr = toNumber(scrIn);
   const cys = toNumber(cysIn);
   const a = parseAge(ageIn, monthsIn);
-  if (a === null || (scr === null && cys === null) || !sex || !body) return null;
+  if (a === null || (scr === null && cys === null) || !sex) return null;
   if (a.error) return { error: a.error };
-  if (body.error) return null; // 身長・体重の注意は体格カードに出している
+  if (body && body.error) body = null; // 身長・体重の注意は体格カードに出している
   if (scr !== null && !(scr >= SCR_RANGE[0] && scr <= SCR_RANGE[1])) return { error: 'scrRange' };
   if (cys !== null && !(cys >= CYS_RANGE[0] && cys <= CYS_RANGE[1])) return { error: 'cysRange' };
   const age = a.age;
-  if (age < ADULT_AGE) return calcRenalChild(a, sex, scr, cys, body);
+  if (age < ADULT_AGE) return calcRenalChild(a, sex, scr, cys, body, heightIn);
+
+  if (!body) {
+    const r = { child: false, noBody: true, obese: false, bsa: null, bsaAdj: null, cr: null, cys: null };
+    if (scr !== null) {
+      const egfr = jsnEgfrCr(age, scr, sex);
+      r.cr = { egfr, ccr: null, egfrAbs: null, stage: egfr };
+    }
+    if (cys !== null) {
+      const egfr = jsnEgfrCys(age, cys, sex);
+      r.cys = { egfr, valid: egfr > 0, stage: egfr, egfrAbs: null };
+    }
+    return r;
+  }
 
   const { heightCm, weightKg, adjbw } = body.raw;
   const bsa = bsaDuBois(weightKg, heightCm);
   const bsaAdj = body.obese ? bsaDuBois(adjbw, heightCm) : null;
-  const r = { child: false, obese: body.obese, bsa, bsaAdj, cr: null, cys: null };
+  const r = { child: false, noBody: false, obese: body.obese, bsa, bsaAdj, cr: null, cys: null };
 
   if (scr !== null) {
     const egfr = jsnEgfrCr(age, scr, sex);
@@ -207,27 +223,31 @@ function calcRenal(ageIn, monthsIn, sex, scrIn, cysIn, body) {
 }
 
 // 小児の腎機能。eCCrは計算しない（Cockcroft-Gault式は成人の式）。肥満の補正体重も使わない。
-function calcRenalChild(a, sex, scr, cys, body) {
-  const { heightCm, weightKg } = body.raw;
-  const bsa = bsaHaycock(weightKg, heightCm);
+function calcRenalChild(a, sex, scr, cys, body, heightIn) {
+  // 身長：体格の入力が通っていればその値、体重が空でも身長だけ範囲内なら使う
+  let heightCm = body ? body.raw.heightCm : toNumber(heightIn);
+  if (!(heightCm >= HEIGHT_RANGE_CHILD[0] && heightCm <= HEIGHT_RANGE_CHILD[1])) heightCm = null;
+  const bsa = body ? bsaHaycock(body.raw.weightKg, heightCm) : null;
   const byPct = a.months !== null; // 2歳未満は%GFRで区分
   const median = byPct ? childGfrMedian(a.months) : null;
-  const r = { child: true, months: a.months, byPct, median, obese: false, bsa, bsaAdj: null, cr: null, cys: null };
+  const r = { child: true, noBody: !body, months: a.months, byPct, median, obese: false, bsa, bsaAdj: null, cr: null, cys: null };
   const stage = (egfr) => (byPct ? (egfr / median) * 100 : egfr);
 
   if (scr !== null) {
-    if (sex === 'f' && heightCm > CHILD_REFCR_MAX_HEIGHT_F) {
+    if (heightCm === null) {
+      r.crNeedsHeight = true;
+    } else if (sex === 'f' && heightCm > CHILD_REFCR_MAX_HEIGHT_F) {
       r.crTooTall = true;
     } else {
       const egfr = childEgfrCr(heightCm, scr, sex, a.months);
-      r.cr = { egfr, ccr: null, egfrAbs: egfr * bsa / 1.73, stage: stage(egfr) };
+      r.cr = { egfr, ccr: null, egfrAbs: bsa === null ? null : egfr * bsa / 1.73, stage: stage(egfr) };
     }
   }
   if (cys !== null) {
     const egfr = childEgfrCys(cys);
     r.cys = { egfr, valid: egfr > 0 };
     if (r.cys.valid) {
-      r.cys.egfrAbs = egfr * bsa / 1.73;
+      r.cys.egfrAbs = bsa === null ? null : egfr * bsa / 1.73;
       r.cys.stage = stage(egfr);
     }
   }
@@ -436,7 +456,7 @@ function initPatient() {
   }
 
   function updateRenal(body) {
-    const r = calcRenal(inAge.value, inMonths.value, selectedSex(), inScr.value, inCys.value, body);
+    const r = calcRenal(inAge.value, inMonths.value, selectedSex(), inScr.value, inCys.value, body, inH.value);
     renderGfrChart(rn.gfrChart, r);
     renalWarn.hidden = true;
     renalWarn.textContent = '';
@@ -465,12 +485,20 @@ function initPatient() {
       return;
     }
     const f1 = (x) => x.toFixed(1);
-    rn.bsa.textContent = r.bsa.toFixed(2);
+    if (r.bsa !== null) rn.bsa.textContent = r.bsa.toFixed(2);
+    if (r.noBody && !r.child) {
+      renalMode.textContent = '体表面積補正eGFRは年齢・性別・Cr（シスタチンC）だけで計算しています。身長・体重を入れると、非補正値（mL/min）とeCCrも表示します。';
+    }
     if (r.child) {
       bsaMethod.textContent = '（Haycock式）';
       renalMode.textContent = '18歳未満のため、小児の推算式（日本小児腎臓病学会）で計算しています。小児は薬の用量を体格で決めるため、投与設計にも体表面積補正値を使います（非補正値とeCCrは表示しません）。' +
         (r.byPct ? '2歳未満はGFRが生理的に低いため、月齢の基準値（中央値 ' + r.median.toFixed(1) + '）に対する割合（%GFR）でGFR区分を判定しています。' : '');
+      if (r.noBody) renalMode.textContent += '体重を入れると体表面積も表示します。';
       if (r.byPct) gfrCaption.textContent = 'GFR区分（%GFRで判定）';
+      if (r.crNeedsHeight) {
+        renalWarn.hidden = false;
+        renalWarn.textContent = '小児のeGFRcrは身長から基準Crを求めるため、身長を入力してください。';
+      }
       if (r.crTooTall) {
         renalWarn.hidden = false;
         renalWarn.textContent = '身長が' + CHILD_REFCR_MAX_HEIGHT_F + 'cmを超える女児では、小児の式の基準Crが正しく求まらないため、eGFRcrを表示しません。';
@@ -479,11 +507,11 @@ function initPatient() {
     if (r.cr) {
       if (r.cr.ccr !== null) rn.ccr.textContent = f1(r.cr.ccr);
       rn.egfr.textContent = f1(r.cr.egfr);
-      rn.egfrAbs.textContent = f1(r.cr.egfrAbs);
+      if (r.cr.egfrAbs !== null) rn.egfrAbs.textContent = f1(r.cr.egfrAbs);
     }
     if (r.cys) {
       rn.egfrCys.textContent = r.cys.valid ? f1(r.cys.egfr) : '算出できません';
-      if (r.cys.valid) rn.egfrCysAbs.textContent = f1(r.cys.egfrAbs);
+      if (r.cys.valid && r.cys.egfrAbs !== null) rn.egfrCysAbs.textContent = f1(r.cys.egfrAbs);
     }
     if (r.obese) {
       renalWarn.hidden = false;
