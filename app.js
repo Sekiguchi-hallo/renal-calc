@@ -317,13 +317,13 @@ const CHILD_CYS_REF = [
 ];
 const CHILD_REF_END_MONTHS = 204; // 17歳から先は基準値なし
 
-// 小児の値を年齢別の基準範囲と比べる。戻り値：null（基準値なし） / { label, lo, mid, hi, pos: 'low'|'in'|'high' }
+// 小児の値を年齢別の基準範囲と比べる。戻り値：null（基準値なし） / { label, lo, mid, hi, pos: 'low'|'in'|'high'|null（値なし） }
 function childReference(table, totalMonths, sex, value) {
   if (totalMonths < CHILD_MIN_MONTHS || totalMonths >= CHILD_REF_END_MONTHS) return null;
   let row = null;
   for (const r of table) if (totalMonths >= r.from) row = r;
   const v = row.v || row[sex];
-  const pos = value < v[0] ? 'low' : value > v[2] ? 'high' : 'in';
+  const pos = value === null ? null : value < v[0] ? 'low' : value > v[2] ? 'high' : 'in';
   return { label: row.label, lo: v[0], mid: v[1], hi: v[2], pos };
 }
 
@@ -339,39 +339,61 @@ function calcCrReference(ageIn, monthsIn, sex, scrIn, cysIn) {
     const months = a.months !== null ? a.months : age * 12;
     const okScr = scr !== null && scr >= SCR_RANGE[0] && scr <= SCR_RANGE[1];
     const okCys = cys !== null && cys >= CYS_RANGE[0] && cys <= CYS_RANGE[1];
-    if (!okScr && !okCys) return null;
+    // 年齢と性別だけでCrの基準値を出す。値が入っていれば基準範囲と比べる。シスタチンCは入力したときだけ
     return {
       child: true,
       sexLabel: sex === 'f' ? '女児' : '男児',
       noRef: months >= CHILD_REF_END_MONTHS,
-      cr: okScr ? childReference(CHILD_CR_REF, months, sex, scr) : null,
+      cr: childReference(CHILD_CR_REF, months, sex, okScr ? scr : null),
       cys: okCys ? childReference(CHILD_CYS_REF, months, sex, cys) : null
     };
   }
-  if (scr === null || !(scr >= SCR_RANGE[0] && scr <= SCR_RANGE[1])) return null;
+  // 成人は年齢と性別だけで「よくあるCr」（中央値・四分位）を出す。Crがあれば位置も出す
   if (age < 20) return { error: 'age' };
   const ageIdx = Math.min(Math.floor(age / 10) - 2, 5);
   const counts = CR_COUNTS[sex][ageIdx];
+  const n = counts.reduce((a, b) => a + b, 0);
+  const base = {
+    sexLabel: sex === 'f' ? '女性' : '男性',
+    ageIdx,
+    ageLabel: CR_AGE_LABEL[ageIdx],
+    n,
+    q1: crQuantile(counts, 0.25),
+    median: crQuantile(counts, 0.5),
+    q3: crQuantile(counts, 0.75),
+    bin: null
+  };
+  if (scr === null || !(scr >= SCR_RANGE[0] && scr <= SCR_RANGE[1])) return base;
   // 浮動小数の誤差で境目（例 0.50）が下の階級に入らないよう、小さな幅を足して比べる
   let bin = 0;
   for (let i = 0; i < CR_BIN_LOWER.length; i++) {
     if (scr + 1e-9 >= CR_BIN_LOWER[i]) bin = i;
   }
-  const n = counts.reduce((a, b) => a + b, 0);
   const below = counts.slice(0, bin).reduce((a, b) => a + b, 0);
   const lower = (below / n) * 100;
   const upper = ((below + counts[bin]) / n) * 100;
-  return {
-    sexLabel: sex === 'f' ? '女性' : '男性',
-    ageIdx,
-    ageLabel: CR_AGE_LABEL[ageIdx],
+  return Object.assign(base, {
     bin,
     binLabel: CR_BIN_LABEL[bin],
-    n,
     lower,
     upper,
     low: (lower + upper) / 2 < CR_LOW_PERCENT
-  };
+  });
+}
+
+// 階級の人数から分位点（p：0〜1）を求める。階級の中では人数が均等にいると見なして直線で補う
+function crQuantile(counts, p) {
+  const n = counts.reduce((a, b) => a + b, 0);
+  let cum = 0;
+  for (let i = 0; i < counts.length; i++) {
+    if (counts[i] > 0 && cum + counts[i] >= p * n) {
+      const lo = CR_BIN_LOWER[i];
+      const hi = i + 1 < CR_BIN_LOWER.length ? CR_BIN_LOWER[i + 1] : lo;
+      return lo + (hi - lo) * (p * n - cum) / counts[i];
+    }
+    cum += counts[i];
+  }
+  return CR_BIN_LOWER[CR_BIN_LOWER.length - 1];
 }
 
 const RENAL_OBESE_NOTE = '肥満では、実体重で計算したeCCrは腎機能を過大評価するおそれがあります。補正体重での値も参考にしてください。浮腫や腹水で体重が増えている場合は、補正体重ではなく、その前の体重を使ってください。';
@@ -550,12 +572,14 @@ function initPatient() {
         return;
       }
       const posText = { low: '基準範囲より低い', in: '基準範囲内', high: '基準範囲より高い' };
-      const line = (name, x, unit) => name + '：' + posText[x.pos] + '（' + r.sexLabel + '・' + x.label + '：中央値 ' + x.mid.toFixed(2) +
-        '、基準範囲 ' + x.lo.toFixed(2) + '〜' + x.hi.toFixed(2) + ' ' + unit + '）';
-      const lines = [];
-      if (r.cr) lines.push(line('Cr', r.cr, 'mg/dL'));
-      if (r.cys) lines.push(line('シスタチンC', r.cys, 'mg/L'));
-      crRef.out.textContent = r.cr ? 'Crは同年齢の' + posText[r.cr.pos] : 'シスタチンCは同年齢の' + posText[r.cys.pos];
+      const f2 = (v) => v.toFixed(2);
+      const range = (x) => x.lo.toFixed(2) + '〜' + x.hi.toFixed(2);
+      crRef.out.textContent = r.sexLabel + '・' + r.cr.label + 'のCrは、中央値 ' + f2(r.cr.mid) + ' mg/dL くらい';
+      const lines = ['基準範囲 ' + range(r.cr) + ' mg/dL（2.5〜97.5パーセンタイル）'];
+      if (r.cr.pos) lines.push('この患者：Crは' + posText[r.cr.pos]);
+      if (r.cys) {
+        lines.push('シスタチンC：' + posText[r.cys.pos] + '（' + r.cys.label + '：中央値 ' + f2(r.cys.mid) + '、基準範囲 ' + range(r.cys) + ' mg/L）');
+      }
       crRef.detail.textContent = lines.join('\n');
       if (r.cr && r.cr.pos === 'low') {
         crRef.warn.hidden = false;
@@ -567,8 +591,13 @@ function initPatient() {
       crRef.detail.textContent = '統計が20歳以上のため、表示しません。';
       return;
     }
-    crRef.out.textContent = '低いほうから ' + Math.round(r.lower) + '〜' + Math.round(r.upper) + '% の位置';
-    crRef.detail.textContent = r.sexLabel + '・' + r.ageLabel + '（' + r.n.toLocaleString('ja-JP') + '人）で、Cr ' + r.binLabel + ' mg/dL の階級';
+    const f1 = (v) => v.toFixed(1);
+    crRef.out.textContent = r.sexLabel + '・' + r.ageLabel + 'のCrは、中央値 ' + f1(r.median) + ' mg/dL くらい';
+    const lines = ['半数の人が ' + f1(r.q1) + '〜' + f1(r.q3) + ' mg/dL の間（第1〜第3四分位、' + r.n.toLocaleString('ja-JP') + '人）'];
+    if (r.bin !== null) {
+      lines.push('この患者：Cr ' + r.binLabel + ' mg/dL の階級で、低いほうから ' + Math.round(r.lower) + '〜' + Math.round(r.upper) + '% の位置');
+    }
+    crRef.detail.textContent = lines.join('\n');
     if (r.low) {
       crRef.warn.hidden = false;
       crRef.warn.textContent = '同年代と比べてCrがかなり低い値です。筋肉量が少なく、eGFR・eCCrが過大評価になっている可能性があります。';
