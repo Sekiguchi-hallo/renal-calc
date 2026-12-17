@@ -35,8 +35,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: 1rem;
+  line-height: 1.55;
 }
 
 header, main {
@@ -624,7 +624,7 @@ figure.gauge svg {
 
 .rtable tbody th small {
   display: block;
-  font-size: 0.7rem;
+  font-size: 0.74rem;
   font-weight: 400;
   color: var(--muted);
 }
@@ -649,7 +649,6 @@ figure.gauge svg {
   line-height: 1.2;
 }
 
-.rtable tr.adj-col td b { font-size: 1.1rem; }
 
 .rtable td b:empty::before,
 .rtable td.na {
@@ -805,3 +804,160 @@ button.reset:active { transform: scale(0.97); }
 /* 小児：eCCrの列を出さない（Cockcroft-Gault式は成人の式） */
 .rtable.child .k-ccr,
 .rtable.child td.na { display: none; }
+
+/* ==== 2026-12-17 腎機能のレーン：肥満かどうかで左右に分ける ==== */
+:root {
+  --lane-normal: #1f7a6f;
+  --lane-obese: #d4680f;
+  --lane-shift: 22px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lane-normal: #6fc7b9;
+    --lane-obese: #f29a4a;
+  }
+}
+@media (min-width: 760px) { :root { --lane-shift: 64px; } }
+
+/* 体格カードから分かれる2本のレーン（フロー図のような細い線と↓）。
+   選ばれた側の経路だけを色つきの点線にし、流れる動きで「こちら」と導く */
+.lanes {
+  --fork: 10px;
+  --half-gap: 5px;
+  --path: var(--line);
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--half-gap) * 2);
+  margin: -6px 0 4px;
+  padding-top: calc(var(--fork) * 2);
+  font-size: 0.8rem;
+  line-height: 1.3;
+  text-align: center;
+}
+.lanes[data-lane="normal"] { --path: var(--lane-normal); }
+.lanes[data-lane="obese"] { --path: var(--lane-obese); }
+
+/* 線：通らない経路は細い実線、通る経路は点線（背景の繰り返し模様で描き、動かす） */
+.lanes::before,
+.lane::before,
+.lane::after {
+  content: "";
+  position: absolute;
+  background: var(--line);
+}
+/* 幹：体格カードの中央から下へ */
+.lanes::before { left: calc(50% - 1px); top: 0; width: 2px; height: var(--fork); }
+/* 横棒：中央から各レーンの中心まで */
+.lane::before { top: calc(var(--fork) * -1); height: 2px; }
+.lane-normal::before { left: 50%; right: calc(var(--half-gap) * -1); }
+.lane-obese::before { left: calc(var(--half-gap) * -1); right: 50%; }
+/* 降りる線：横棒から各ラベルへ */
+.lane::after { top: calc(var(--fork) * -1); left: calc(50% - 1px); width: 2px; height: var(--fork); }
+
+.lanes[data-lane="normal"]::before,
+.lanes[data-lane="obese"]::before,
+.lanes[data-lane="normal"] .lane-normal::after,
+.lanes[data-lane="obese"] .lane-obese::after {
+  background: repeating-linear-gradient(to bottom, var(--path) 0 4px, transparent 4px 7px);
+  animation: path-down 0.7s linear infinite;
+}
+.lanes[data-lane="normal"] .lane-normal::before {
+  background: repeating-linear-gradient(to left, var(--path) 0 4px, transparent 4px 7px);
+  animation: path-left 0.7s linear infinite;
+}
+.lanes[data-lane="obese"] .lane-obese::before {
+  background: repeating-linear-gradient(to right, var(--path) 0 4px, transparent 4px 7px);
+  animation: path-right 0.7s linear infinite;
+}
+@keyframes path-down { to { background-position: 0 7px; } }
+@keyframes path-left { to { background-position: -7px 0; } }
+@keyframes path-right { to { background-position: 7px 0; } }
+
+.lane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--muted);
+  opacity: 0.4;
+  transition: opacity 0.2s, color 0.2s;
+}
+/* 通らない側は線も薄く（ラベルと一緒に薄くなる） */
+.lane b { font-size: 0.9rem; letter-spacing: 0.02em; }
+.lane .arrow {
+  display: block;
+  width: 14px;
+  height: 24px;
+  margin-top: 3px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: square;
+}
+.lanes[data-lane="normal"] .lane-normal .arrow,
+.lanes[data-lane="obese"] .lane-obese .arrow { stroke-width: 2; }
+.lanes[data-lane="normal"] .lane-normal .shaft,
+.lanes[data-lane="obese"] .lane-obese .shaft {
+  stroke-linecap: butt;
+  stroke-dasharray: 4 3;
+  animation: shaft-down 0.7s linear infinite;
+}
+@keyframes shaft-down { to { stroke-dashoffset: -7; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lanes::before, .lane::before, .lane::after, .lane .shaft { animation: none !important; }
+}
+.lanes[data-lane="normal"] .lane-normal { opacity: 1; color: var(--lane-normal); }
+.lanes[data-lane="obese"] .lane-obese { opacity: 1; color: var(--lane-obese); }
+.lanes[data-lane="child"] { display: none; }
+.lane-pending {
+  grid-column: 1 / -1;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* 腎機能カード：レーンの側に寄せ、枠の色を変える */
+.renal-card { transition: margin 0.25s, border-color 0.25s; }
+.renal-card[data-lane="normal"] {
+  margin-right: var(--lane-shift);
+  border: 2.5px solid var(--lane-normal);
+  box-shadow: inset 5px 0 0 var(--lane-normal);
+}
+.renal-card[data-lane="obese"] {
+  margin-left: var(--lane-shift);
+  border: 2.5px solid var(--lane-obese);
+  box-shadow: inset -5px 0 0 var(--lane-obese);
+}
+.renal-card[data-lane="normal"] h2 { color: var(--lane-normal); }
+.renal-card[data-lane="obese"] h2 { color: var(--lane-obese); }
+.renal-card[data-lane="obese"] .rtable tbody th small.use { color: var(--lane-obese); }
+.renal-card[data-lane="obese"] .bsa-label { display: none; }
+.renal-card[data-lane="obese"] .rtable tbody tr.adj-col > * { border-top-style: solid; }
+
+.actual-ref { font-size: 0.8rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .renal-card, .lane { transition: none; }
+}
+
+/* ==== 2026-12-17 スマホ幅：文字を一回り小さくし、改行を減らす ==== */
+@media (max-width: 759px) {
+  html { font-size: 14px; }
+  body { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .card { padding: 14px; margin-bottom: 12px; }
+  .fields { gap: 10px; }
+  input { min-height: 40px; padding: 6px 10px; } /* 文字は16pxのまま（iOSの自動拡大を防ぐ） */
+  h1 { font-size: 1.3rem; }
+  h2 { font-size: 1.1rem; margin-bottom: 10px; }
+  .result { font-size: 1.6rem; margin-top: 12px; }
+  .warning { padding: 10px 12px; line-height: 1.55; }
+  .rtable tbody th { padding-right: 2px; }
+  .warning { font-size: 0.85rem; column-gap: 8px; }
+  .values dd { font-size: 1.2rem; }
+  .values > div { padding: 6px 0; }
+  .rtable td b { font-size: 1.25rem; }
+}
+
+#renal-mode { white-space: pre-line; }

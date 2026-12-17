@@ -396,7 +396,14 @@ function crQuantile(counts, p) {
   return CR_BIN_LOWER[CR_BIN_LOWER.length - 1];
 }
 
-const RENAL_OBESE_NOTE = '肥満では、実体重で計算したeCCrは腎機能を過大評価するおそれがあります。補正体重での値も参考にしてください。浮腫や腹水で体重が増えている場合は、補正体重ではなく、その前の体重を使ってください。';
+const RENAL_OBESE_NOTE = '浮腫・腹水時は、その前の体重を入力。';
+
+// 腎機能カードのレーン：'normal'（非肥満・実体重）/ 'obese'（肥満・補正体重）/ 'pending'（未判定）/ 'child'（小児は判定しない）
+function renalLane(body, child) {
+  if (child) return 'child';
+  if (!body || body.error) return 'pending';
+  return body.obese ? 'obese' : 'normal';
+}
 
 // 比較表の各行で、値の大きさを0起点の細い棒で示す（同じ行は同じ単位）
 function scaleRenalBars(table) {
@@ -429,6 +436,9 @@ function initPatient() {
   const sexInputs = document.querySelectorAll('input[name="sex"]');
   const warn = document.getElementById('body-warning');
   const renalWarn = document.getElementById('renal-warning');
+  const renalCard = document.getElementById('renal-card');
+  const renalLanes = document.getElementById('renal-lanes');
+  const renalActual = document.getElementById('renal-actual');
   const rn = {
     ccr: document.getElementById('ccr'),
     ccrAdj: document.getElementById('ccr-adj'),
@@ -483,11 +493,13 @@ function initPatient() {
     renalWarn.hidden = true;
     renalWarn.textContent = '';
     renalMode.textContent = '';
+    renalActual.hidden = true;
+    renalActual.textContent = '';
     bsaMethod.textContent = '';
     gfrCaption.textContent = 'GFR区分';
     rn.absRow.hidden = isChild();
     rn.rtable.classList.toggle('child', isChild());
-    document.getElementById('corr-use').textContent = isChild() ? 'CKDの重症度と薬の投与設計に' : 'CKDの重症度に';
+    document.getElementById('corr-use').textContent = isChild() ? '重症度・投与設計に' : 'CKDの重症度に';
     [rn.ccr, rn.ccrAdj, rn.egfr, rn.egfrAbs, rn.egfrAbsAdj, rn.egfrCys, rn.egfrCysAbs, rn.egfrCysAbsAdj, rn.bsa, rn.bsaAdj]
       .forEach((e) => { e.textContent = ''; });
     rn.adjCols.forEach((e) => { e.hidden = true; });
@@ -509,21 +521,21 @@ function initPatient() {
     const f1 = (x) => x.toFixed(1);
     if (r.bsa !== null) rn.bsa.textContent = r.bsa.toFixed(2);
     if (r.noBody && !r.child) {
-      renalMode.textContent = '体表面積補正eGFRは年齢・性別・Cr（シスタチンC）だけで計算しています。身長・体重を入れると、非補正値（mL/min）とeCCrも表示します。';
+      renalMode.textContent = '身長・体重を入れると、非補正値とeCCrも表示します。';
     }
     if (r.child) {
       bsaMethod.textContent = '（Haycock式）';
-      renalMode.textContent = '18歳未満のため、小児の推算式（日本小児腎臓病学会）で計算しています。小児は薬の用量を体格で決めるため、投与設計にも体表面積補正値を使います（非補正値とeCCrは表示しません）。' +
-        (r.byPct ? '2歳未満はGFRが生理的に低いため、月齢の基準値（中央値 ' + r.median.toFixed(1) + '）に対する割合（%GFR）でGFR区分を判定しています。' : '');
-      if (r.noBody) renalMode.textContent += '体重を入れると体表面積も表示します。';
+      renalMode.textContent = '小児の式（日本小児腎臓病学会）。投与設計も補正値で。' +
+        (r.byPct ? '\n区分は%GFR（月齢中央値 ' + r.median.toFixed(1) + ' 比）。' : '');
+      if (r.noBody) renalMode.textContent += '\n体重を入れると体表面積も表示。';
       if (r.byPct) gfrCaption.textContent = 'GFR区分（%GFRで判定）';
       if (r.crNeedsHeight) {
         renalWarn.hidden = false;
-        renalWarn.textContent = '小児のeGFRcrは身長から基準Crを求めるため、身長を入力してください。';
+        renalWarn.textContent = '小児のeGFRcrには身長が必要です。';
       }
       if (r.crTooTall) {
         renalWarn.hidden = false;
-        renalWarn.textContent = '身長が' + CHILD_REFCR_MAX_HEIGHT_F + 'cmを超える女児では、小児の式の基準Crが正しく求まらないため、eGFRcrを表示しません。';
+        renalWarn.textContent = '身長' + CHILD_REFCR_MAX_HEIGHT_F + 'cm超の女児は基準Crが求まらず、eGFRcrを出せません。';
       }
     }
     if (r.cr) {
@@ -545,6 +557,15 @@ function initPatient() {
       }
       if (r.cys && r.cys.valid) rn.egfrCysAbsAdj.textContent = f1(r.cys.egfrAbsAdj);
       rn.adjCols.forEach((e) => { e.hidden = false; });
+      // 肥満レーン：実体重の行は出さず、参考として1行で示す
+      rn.absRow.hidden = true;
+      const ref = [];
+      if (r.cr) ref.push('eCCr ' + f1(r.cr.ccr), 'cr ' + f1(r.cr.egfrAbs));
+      if (r.cys && r.cys.valid) ref.push('cys ' + f1(r.cys.egfrAbs));
+      if (ref.length) {
+        renalActual.textContent = '実体重：' + ref.join('・') + '（過大評価）';
+        renalActual.hidden = false;
+      }
     }
     scaleRenalBars(rn.rtable);
   }
@@ -568,39 +589,39 @@ function initPatient() {
     if (r === null) return;
     if (r.child) {
       if (r.noRef) {
-        crRef.detail.textContent = '17歳の基準値は資料にないため、表示しません。';
+        crRef.detail.textContent = '17歳の基準値は資料にありません。';
         return;
       }
-      const posText = { low: '基準範囲より低い', in: '基準範囲内', high: '基準範囲より高い' };
+      const posText = { low: '基準より低い', in: '基準範囲内', high: '基準より高い' };
       const f2 = (v) => v.toFixed(2);
       const range = (x) => x.lo.toFixed(2) + '〜' + x.hi.toFixed(2);
-      crRef.out.textContent = r.sexLabel + '・' + r.cr.label + 'のCrは、中央値 ' + f2(r.cr.mid) + ' mg/dL くらい';
-      const lines = ['基準範囲 ' + range(r.cr) + ' mg/dL（2.5〜97.5パーセンタイル）'];
-      if (r.cr.pos) lines.push('この患者：Crは' + posText[r.cr.pos]);
+      crRef.out.textContent = r.sexLabel + ' ' + r.cr.label + '：中央値 ' + f2(r.cr.mid) + ' mg/dL';
+      const lines = ['基準範囲 ' + range(r.cr) + '（2.5〜97.5%ile）'];
+      if (r.cr.pos) lines.push('この患者：' + posText[r.cr.pos]);
       if (r.cys) {
-        lines.push('シスタチンC：' + posText[r.cys.pos] + '（' + r.cys.label + '：中央値 ' + f2(r.cys.mid) + '、基準範囲 ' + range(r.cys) + ' mg/L）');
+        lines.push('シスタチンC：' + posText[r.cys.pos] + '（' + range(r.cys) + '）');
       }
       crRef.detail.textContent = lines.join('\n');
       if (r.cr && r.cr.pos === 'low') {
         crRef.warn.hidden = false;
-        crRef.warn.textContent = '同年齢と比べてCrが低い値です。筋肉量が少ない場合、Crを使うeGFRは過大評価になる可能性があります。シスタチンCを使うeGFRも参考にしてください。';
+        crRef.warn.textContent = 'Crが低め：筋肉量が少ないとeGFRcrは過大評価に。eGFRcysも参考に。';
       }
       return;
     }
     if (r.error === 'age') {
-      crRef.detail.textContent = '統計が20歳以上のため、表示しません。';
+      crRef.detail.textContent = '統計は20歳以上のみです。';
       return;
     }
     const f1 = (v) => v.toFixed(1);
-    crRef.out.textContent = r.sexLabel + '・' + r.ageLabel + 'のCrは、中央値 ' + f1(r.median) + ' mg/dL くらい';
-    const lines = ['半数の人が ' + f1(r.q1) + '〜' + f1(r.q3) + ' mg/dL の間（第1〜第3四分位、' + r.n.toLocaleString('ja-JP') + '人）'];
+    crRef.out.textContent = r.sexLabel + ' ' + r.ageLabel + '：中央値 ' + f1(r.median) + ' mg/dL';
+    const lines = ['四分位 ' + f1(r.q1) + '〜' + f1(r.q3) + '（' + r.n.toLocaleString('ja-JP') + '人）'];
     if (r.bin !== null) {
-      lines.push('この患者：Cr ' + r.binLabel + ' mg/dL の階級で、低いほうから ' + Math.round(r.lower) + '〜' + Math.round(r.upper) + '% の位置');
+      lines.push('この患者：' + r.binLabel + '（下から' + Math.round(r.lower) + '〜' + Math.round(r.upper) + '%）');
     }
     crRef.detail.textContent = lines.join('\n');
     if (r.low) {
       crRef.warn.hidden = false;
-      crRef.warn.textContent = '同年代と比べてCrがかなり低い値です。筋肉量が少なく、eGFR・eCCrが過大評価になっている可能性があります。';
+      crRef.warn.textContent = 'Crがかなり低め：筋肉量が少なく、eGFR・eCCrは過大評価かも。';
     }
   }
 
@@ -614,6 +635,12 @@ function initPatient() {
     bodyChildNote.hidden = !child;
     updateCrRef();
     const r = calcBody(inH.value, inW.value, child);
+    const lane = renalLane(r, child);
+    renalCard.dataset.lane = lane;
+    renalLanes.dataset.lane = lane;
+    renalLanes.querySelector('.lane-normal').setAttribute('aria-hidden', String(lane !== 'normal'));
+    renalLanes.querySelector('.lane-obese').setAttribute('aria-hidden', String(lane !== 'obese'));
+    renalLanes.querySelector('.lane-pending').hidden = lane !== 'pending';
     warn.hidden = true;
     warn.textContent = '';
     clear();
@@ -633,9 +660,9 @@ function initPatient() {
     if (r.obese) {
       const why = [];
       if (r.obeseByBmi) why.push('BMI≧25');
-      if (r.obeseByRatio) why.push('標準体重比120%超');
+      if (r.obeseByRatio) why.push('体重比>120%');
       el.bmiNote.hidden = false;
-      el.bmiNote.textContent = '肥満（' + why.join('、') + '）：実体重で計算した腎機能は過大評価になるおそれがあります。';
+      el.bmiNote.textContent = '肥満（' + why.join('・') + '）→ 補正体重で';
       el.adjbw.textContent = fmt(r.adjbw) + ' kg';
       el.adjRow.hidden = false;
     }
@@ -750,7 +777,7 @@ function initSlope() {
       partial: '測定日とeGFRの両方を入力してください。',
       range: 'eGFRは' + EGFR_RANGE.join('〜') + 'の範囲で入力してください。',
       duplicate: '同じ測定日が重複しています。',
-      few: '3点以上入力すると計算します（いま' + (r.n || 0) + '点）。'
+      few: '3点以上で計算します（いま' + (r.n || 0) + '点）。'
     };
     if (r.error) {
       warn.hidden = false;
@@ -762,7 +789,7 @@ function initSlope() {
     detail.textContent = r.n + '点、期間 ' + r.spanDays.toLocaleString('ja-JP') + '日';
     if (r.short) {
       warn.hidden = false;
-      warn.textContent = '期間が1年未満です。短い期間の変化を年あたりに引き延ばしているため、ぶれが大きくなります。';
+      warn.textContent = '期間が1年未満のため、ぶれが大きくなります。';
     }
   }
 

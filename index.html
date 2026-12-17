@@ -20,7 +20,7 @@
       <h1>腎機能・体重計算</h1>
       <button type="button" id="reset-all" class="reset"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg>リセット</button>
     </div>
-    <p class="note">計算結果は参考値です。臨床判断は患者の状態とあわせて行ってください。</p>
+    <p class="note">参考値です。患者の状態とあわせて判断してください。</p>
   </header>
 
   <main>
@@ -41,8 +41,8 @@
         <label>血清Cr（mg/dL）
           <input type="number" id="scr" inputmode="decimal" step="0.01" min="0.1" max="20" autocomplete="off">
         </label>
-        <label>シスタチンC（mg/L・任意）
-          <input type="number" id="cys" inputmode="decimal" step="0.01" min="0.1" max="10" autocomplete="off">
+        <label>シスタチンC（mg/L）
+          <input type="number" id="cys" placeholder="任意" inputmode="decimal" step="0.01" min="0.1" max="10" autocomplete="off">
         </label>
         <label>身長（cm）
           <input type="number" id="height" inputmode="decimal" step="0.1" min="40" max="250" autocomplete="off">
@@ -58,7 +58,7 @@
     <section class="card result-card" aria-labelledby="body-title">
       <h2 id="body-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 10a4.5 4.5 0 0 1 7 0"/><path d="M12 10.5l1.5-2"/></svg>体格</h2>
       <div id="body-warning" class="warning" role="status" hidden></div>
-      <p id="body-child-note" class="detail" hidden>小児には成人の肥満の基準（BMI 25、標準体重＝22×身長²）が当てはまらないため、BMIだけを表示します。</p>
+      <p id="body-child-note" class="detail" hidden>小児は成人の肥満基準外のため、BMIのみ表示。</p>
       <div class="split">
         <dl class="values">
           <div><dt>BMI</dt><dd id="bmi"></dd></div>
@@ -78,7 +78,13 @@
       </details>
     </section>
 
-    <section class="card result-card" aria-labelledby="renal-title">
+    <p id="renal-lanes" class="lanes" data-lane="pending">
+      <span class="lane lane-normal"><b>非肥満</b>実体重で計算<svg class="arrow" viewBox="0 0 14 22" aria-hidden="true" focusable="false"><path class="shaft" d="M7 0v20"/><path class="head" d="M2 15l5 5 5-5"/></svg></span>
+      <span class="lane lane-obese"><b>肥満</b>補正体重で計算<svg class="arrow" viewBox="0 0 14 22" aria-hidden="true" focusable="false"><path class="shaft" d="M7 0v20"/><path class="head" d="M2 15l5 5 5-5"/></svg></span>
+      <span id="lane-pending" class="lane-pending">身長・体重を入れると肥満を判定します</span>
+    </p>
+
+    <section id="renal-card" class="card result-card renal-card" data-lane="pending" aria-labelledby="renal-title">
       <h2 id="renal-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15.5 4.5c-3 0-5 2.6-5 5.2 0 1.4 1.3 1.9 1.3 3.3s-1.3 1.8-1.3 3.3c0 2.2 1.8 3.7 4 3.7 3.3 0 5.5-3.9 5.5-7.8s-1.6-7.7-4.5-7.7z"/><path d="M10.5 12H6.5c-1.2 0-2 .9-2 2v5"/></svg>腎機能</h2>
       <div id="renal-warning" class="warning" role="status" hidden></div>
       <p id="renal-mode" class="detail mode-note"></p>
@@ -107,14 +113,15 @@
                 <td class="k-cys cys-col" hidden><b id="egfr-cys-abs"></b><i class="rbar"></i></td>
               </tr>
               <tr class="adj-col" hidden>
-                <th scope="row">非補正<br>（補正体重）<small>mL/min</small></th>
+                <th scope="row">非補正<br>（補正体重）<small>mL/min</small><small class="use">薬の投与設計に</small></th>
                 <td class="k-ccr"><b id="ccr-adj"></b><i class="rbar"></i></td>
                 <td class="k-cr"><b id="egfr-abs-adj"></b><i class="rbar"></i></td>
                 <td class="k-cys cys-col" hidden><b id="egfr-cys-abs-adj"></b><i class="rbar"></i></td>
               </tr>
             </tbody>
           </table>
-          <p class="bsa-line">体表面積 <b id="bsa"></b> m²<span id="bsa-method"></span><span class="adj-col" hidden>（補正体重で <b id="bsa-adj"></b> m²）</span></p>
+          <p class="bsa-line"><span class="adj-col" hidden>体表面積 <b id="bsa-adj"></b> m²（補正体重）・実体重では </span><span class="bsa-label">体表面積 </span><b id="bsa"></b> m²<span id="bsa-method"></span></p>
+          <p id="renal-actual" class="detail actual-ref" hidden></p>
         </div>
         <figure class="chart faces" hidden>
           <figcaption id="gfr-caption">GFR区分</figcaption>
@@ -147,8 +154,8 @@
         <p>Crを入力すると、患者の値が分布のどのあたりかも示します（階級の幅で示します）。対象は入院患者ではなく一般住民で、高齢の年代には腎臓病の人も含まれます。「正常値」ではなく「同年代でよくある値」として見てください。</p>
         <p>18歳未満は、年齢と性別だけで日本人小児の年齢別の基準値（中央値と、2.5〜97.5パーセンタイルの基準範囲）を示します。小児のCrは値が小さいため、資料どおり小数点2位で示します。Crを入力すると基準範囲の内か外かも示し、シスタチンCは入力したときだけ比べます。基準値は3か月以上17歳未満が対象です。</p>
       </details>
-      <p class="source adult-only">出典：厚生労働省「国民健康・栄養調査」表40-1（2010〜2019年のうち8年分を合算）をもとに作成</p>
-      <p class="source child-only" hidden>出典：上村治．小児の正確な腎機能評価．小児科診療 2018;81(12):1695-1703（表1・表2：日本人小児の基準値）</p>
+      <p class="source adult-only">出典：国民健康・栄養調査 表40-1（2010〜19年の8年分）</p>
+      <p class="source child-only" hidden>出典：上村治．小児科診療 2018;81:1695（表1・2）</p>
     </section>
 
     <section class="card input-card" aria-labelledby="slope-title">
@@ -180,7 +187,7 @@
         </label>
       </div>
       <output id="days-result" class="result" for="date-a date-b" aria-live="polite"></output>
-      <p class="hint">AとBの両日を含めて数えます（Excelの =DATEDIF(A,B,"D")+1 と同じ）。</p>
+      <p class="hint">両日を含む（=DATEDIF(A,B,"D")+1）</p>
     </section>
   </main>
 
